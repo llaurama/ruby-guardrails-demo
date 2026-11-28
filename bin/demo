@@ -3,8 +3,15 @@ set -eu
 cd "$(dirname "$0")/.."
 mode=${1:-all}
 case "$mode" in
+  http)
+    if ! command -v bundle >/dev/null 2>&1; then
+      exec docker run --rm --pull=never --network=none \
+        -v "$PWD:/demo:ro,z" -w /demo -e BUNDLE_PATH=vendor/bundle ruby:3.4 bin/demo http
+    fi
+    export BUNDLE_FROZEN=true
+    exec bundle exec ruby examples/http_errors.rb ;;
   all|worksheet) ;;
-  *) echo 'Usage: bin/demo [worksheet]' >&2; exit 2 ;;
+  *) echo 'Usage: bin/demo [worksheet|http]' >&2; exit 2 ;;
 esac
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
