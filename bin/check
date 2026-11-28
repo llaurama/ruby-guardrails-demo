@@ -1,0 +1,12 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+
+if ! command -v bundle >/dev/null 2>&1; then
+  exec docker run --rm --pull=never --network=none \
+    -v "$PWD:/demo:ro,z" -w /demo -e BUNDLE_PATH=vendor/bundle ruby:3.4 bin/check
+fi
+
+export BUNDLE_FROZEN=true
+bundle exec rubocop
+exec bundle exec ruby -e 'Dir["test/*_test.rb"].sort.each { |path| require_relative path }'

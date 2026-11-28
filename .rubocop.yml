@@ -1,0 +1,14 @@
+require:
+  - ./rubocop/no_vendor_client.rb
+
+AllCops:
+  DisabledByDefault: true
+  SuggestExtensions: false
+  TargetRubyVersion: 3.4
+  Exclude:
+    - vendor/bundle/**/*
+
+Guardrails/NoVendorClient:
+  Enabled: true
+  Include:
+    - lib/routing/**/*.rb
