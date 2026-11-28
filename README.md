@@ -1,7 +1,7 @@
 # Ruby guardrails demo
 
 ```sh
-cd ~/ruby-guardrails-demo
+cd ~/dev/ruby-guardrails-demo
 bin/demo http
 bin/check
 bin/demo worksheet
