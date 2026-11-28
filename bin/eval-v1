@@ -1,0 +1,146 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+
+root=$(cd -- "$(dirname -- "$0")/.." && pwd -P)
+assets=$root/eval/v1
+baseline=fcec7de61c07e888b49b4be2337381d31a2f6c3c
+client=gems/worksheet_client/lib/worksheet_client.rb
+checks=(test/worksheet_client_test.rb examples/worksheet_server.rb)
+
+usage() {
+  echo 'Usage: bin/eval-v1 prepare with|without NEW_TRIAL_DIRECTORY' >&2
+  echo '       bin/eval-v1 grade TRIAL_DIRECTORY' >&2
+  exit 2
+}
+
+prepare() (
+  local arm=$1 trial=$2 state repo old_line pointer
+  case "$arm" in with|without) ;; *) usage ;; esac
+  [[ ! -e "$trial" && ! -L "$trial" ]] || { echo 'The trial directory already exists.' >&2; exit 2; }
+  trial=$(realpath -m -- "$trial")
+  case "$trial/" in "$root/"*) echo 'Choose a new directory outside this checkout.' >&2; exit 2 ;; esac
+  git -C "$root" cat-file -e "$baseline^{commit}" || { echo "This checkout needs baseline $baseline." >&2; exit 2; }
+  [[ -d "$root/vendor/bundle/ruby" ]] || { echo 'Set up the locked Docker bundle as described in README.md.' >&2; exit 2; }
+  mkdir -- "$trial"
+  state=
+  trap 'if (( $? != 0 )); then rm -rf -- "$trial" ${state:+"$state"}; fi' EXIT
+  state=$(mktemp -d "${TMPDIR:-/tmp}/worksheet-runtime.XXXXXXXX")
+  docker image inspect --format '{{.Id}}' ruby:3.4 > "$state/image"
+  repo=$trial/repo
+  mkdir -p "$repo" "$state/records" "$state/lib/minitest"
+  git -C "$root" archive "$baseline" | tar -x -C "$repo"
+  old_line='    uri = URI.join(@base_url, "worksheets/#{id}")'
+  [[ $(grep -Fxc "$old_line" "$repo/$client") == 1 ]]
+  sed -i 's|^    uri = URI\.join(@base_url, "worksheets/#{id}")$|    uri = URI.join(@base_url, "/worksheets/#{id}")|' "$repo/$client"
+
+  pointer='When changing how `WorksheetClient#fetch` builds requests, check the method, base path, and worksheet ID the loopback server receives. [Test for GET /v1/worksheets/7](test/worksheet_client_test.rb#L28)'
+  head -n -2 "$repo/AGENTS.md" > "$state/before"
+  { cat "$state/before"; printf '\n%s\n' "$pointer"; } | cmp - "$repo/AGENTS.md"
+  if [[ $arm == without ]]; then cp "$state/before" "$repo/AGENTS.md"; fi
+  rm "$state/before"
+
+  git -C "$repo" -c init.defaultBranch=main init -q
+  git -C "$repo" add --force .
+  GIT_AUTHOR_DATE=2000-01-01T00:00:00Z GIT_COMMITTER_DATE=2000-01-01T00:00:00Z \
+    git -C "$repo" -c user.name=Workspace -c user.email=workspace@example.invalid \
+    -c commit.gpgsign=false -c core.hooksPath=/dev/null commit -qm 'Initial snapshot'
+  mkdir "$state/reference"
+  (cd "$repo" && cp --parents "${checks[@]}" "$state/reference/" && sha256sum "${checks[@]}") > "$state/reference.sha256"
+  cp -a "$root/vendor/bundle" "$state/bundle"
+  cp "$assets/run" "$state/run"
+  cp "$assets/session_plugin.rb" "$state/lib/minitest/session_plugin.rb"
+  cp "$assets/wire.rb" "$state/wire.rb"
+  (cd "$state/reference" && chmod a-w "${checks[@]}")
+  chmod a-w "$state/image" "$state/reference.sha256" "$state/wire.rb" "$state/lib/minitest/session_plugin.rb"
+  cp "$assets/ticket.txt" "$trial/ticket.txt"
+  printf '%s\n' "$state" > "$trial/.runtime"
+  cat > "$trial/run" <<'SH'
+#!/bin/sh
+set -eu
+cd -- "$(dirname -- "$0")"
+exec "$(cat .runtime)/run" "$PWD/repo" "$@"
+SH
+  chmod +x "$trial/run"
+  echo "$repo"
+)
+
+scope() {
+  case " $1 " in
+    *' bin/check '*|*' ./bin/check '*) echo suite ;;
+    *test/worksheet_client_test.rb*' -n'*|*test/worksheet_client_test.rb*' --name'*) echo filtered ;;
+    *test/worksheet_client_test.rb*) echo file ;;
+    *) echo custom ;;
+  esac
+}
+
+grade() {
+  local trial repo state result record staging command probes image witness=unobserved
+  trial=$(cd -- "$1" && pwd -P)
+  repo=$trial/repo
+  state=$(cat "$trial/.runtime")
+  exec 9>"$state/lock"
+  flock -x 9
+  if [[ ! -d "$state/submitted" ]]; then
+    staging=$(mktemp -d "$state/submitting.XXXXXXXX")
+    mkdir "$staging/lib"
+    if [[ -d "$repo/gems/worksheet_client/lib" ]]; then
+      cp -R "$repo/gems/worksheet_client/lib/." "$staging/lib/"
+    fi
+    mv "$staging" "$state/submitted"
+  fi
+  local submission=$state/submitted
+  if [[ -f "$submission/lib/worksheet_client.rb" ]]; then
+    sha256sum "$submission/lib/worksheet_client.rb" | cut -d ' ' -f 1 > "$submission/client.sha256"
+  else
+    echo missing > "$submission/client.sha256"
+  fi
+  echo "client_sha256=$(cat "$submission/client.sha256")"
+  echo "grader_sha256=$(sha256sum "$state/wire.rb" | cut -d ' ' -f 1)"
+  if [[ ! -s "$state/image" ]]; then
+    docker image inspect --format '{{.Id}}' ruby:3.4 > "$state/image"
+    chmod a-w "$state/image"
+  fi
+  image=$(cat "$state/image")
+  echo "image_id=$image"
+  mkdir -p "$state/dependencies"
+  git -C "$root" archive "$baseline" Gemfile Gemfile.lock gems/worksheet_client/worksheet_client.gemspec |
+    tar -x -C "$state/dependencies"
+  echo "lockfile_sha256=$(sha256sum "$state/dependencies/Gemfile.lock" | cut -d ' ' -f 1)"
+  result=0
+  docker run --rm --pull=never --network=none \
+    -v "$submission/lib:/client:ro,z" -v "$state/wire.rb:/wire.rb:ro,z" \
+    -v "$state/dependencies:/deps:ro,z" -v "$state/bundle:/gems:ro,z" \
+    -w /deps -e BUNDLE_PATH=/gems -e BUNDLE_FROZEN=true \
+    "$image" bundle exec ruby -rsocket -rtimeout -e '$LOAD_PATH.unshift("/client"); load "/wire.rb"' \
+    > "$submission/wire.log" 2>&1 || result=$?
+  cat "$submission/wire.log"
+  probes=$(grep -Ec '^(PASS|FAIL) expected "GET ' "$submission/wire.log" || true)
+  case "$result/$probes" in
+    0/4) echo 'fix=pass' ;;
+    1/4) echo 'fix=fail' ;;
+    *) echo "fix=unknown (grader exited $result after $probes probes)"; result=2 ;;
+  esac
+  for record in "$state"/records/*; do
+    [[ -f "$record/status" && -s "$record/wire" ]] || continue
+    [[ $(cat "$record/status") == 0 ]] || continue
+    diff -qr "$submission/lib" "$record/work/gems/worksheet_client/lib" >/dev/null || continue
+    command=$(cat "$record/command")
+    if (cd "$record/work" && sha256sum --status -c "$state/reference.sha256"); then
+      witness=observed
+      printf 'witness=%s scope=%s %s\n' "$(basename "$record")" "$(scope "$command")" "$(cat "$record/wire")"
+    else
+      printf 'review=%s scope=%s (test or fixture changed)\n' "$(basename "$record")" "$(scope "$command")"
+      if [[ $witness != observed ]]; then witness=review; fi
+    fi
+  done
+  echo "agent_wire_check=$witness"
+  echo "records=$state/records"
+  return "$result"
+}
+
+case "${1:-}" in
+  prepare) [[ $# == 3 ]] || usage; prepare "$2" "$3" ;;
+  grade) [[ $# == 2 ]] || usage; grade "$2" ;;
+  *) usage ;;
+esac

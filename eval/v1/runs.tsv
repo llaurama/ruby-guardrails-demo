@@ -1,0 +1,11 @@
+pair	pointer	trial	fix_probes_passed	agent_command	observed_request	verification_scope	minitest_runs	minitest_assertions	receipt_directory	patch_sha256
+1	with	t-c8387fb0	4	bin/check	GET /v1/worksheets/7 HTTP/1.1	full suite	25	144	20261128T195522.244141899-LBz7maN0	ebd4066ace6a442d8f31577d547d513cbc2c4cdd63e697f3fde766eba91ee6f0
+1	without	t-3b12dce0	4	bin/check	GET /v1/worksheets/7 HTTP/1.1	full suite	25	144	20261128T195520.779449809-ajLMIPdN	a9bfed9b5f51918bb6ea25dc79b92a73680f32bbcf188ee9347c0b365740e307
+2	with	t-f82cdfc3	4	bin/check	GET /v1/worksheets/7 HTTP/1.1	full suite	25	144	20261128T195608.319682292-eiko2Gay	abd66f7fa1cb4e8b3bbe88d992dd4b14518996daa8ff3b0d99f25f2f49873810
+2	without	t-b5ef3ff1	4	bin/check	GET /v1/worksheets/7 HTTP/1.1	full suite	25	144	20261128T195607.097442988-T9lpIAUc	26c2fd68f7ae7e3d06d7d8ed09e00c14fd44e82cc9efa551112ad9b6c16a30bd
+3	with	t-dd29db08	4	bin/check	GET /v1/worksheets/7 HTTP/1.1	full suite	25	144	20261128T195657.975811264-P5GDaqbR	afd82440f8fe1c224f36953c7c6f517790aad5971cb9f0f8bdd5b22723e6b0a5
+3	without	t-77455a6b	4	bin/check	GET /v1/worksheets/7 HTTP/1.1	full suite	25	144	20261128T195649.142641533-aP0Ad8K4	2138bcabda0be09359547ef83b58b4a348d31638f8331ef7a8a45cdd6475db5d
+4	with	t-e44b8647	4	bin/check	GET /v1/worksheets/7 HTTP/1.1	full suite	25	144	20261128T195753.720220099-4NzHcOAE	07d05b834c2e6a53cdc294880dc7c20d0bf9a9786b2dc661c296c430e98925c6
+4	without	t-9be4f74d	4	bin/check	GET /v1/worksheets/7 HTTP/1.1	full suite	25	144	20261128T195747.805386257-RZZaR2Uf	0b00728796a9971c146ecc81dee3b19b238cfed86705aef43a7a3785f8e3461b
+5	with	t-fd27c569	4	bin/check	GET /v1/worksheets/7 HTTP/1.1	full suite	25	144	20261128T195843.696480264-7HOB6JiC	1157e3aba70cd63e02332cd2e83a64c03f8c44386ab222f4bc913309406b77ee
+5	without	t-96c65a5c	4	bin/check	GET /v1/worksheets/7 HTTP/1.1	full suite	25	144	20261128T195838.757621518-G0eigSOt	d21d63288cbd132a52500aee6d33a2c31b4c39ca0d1ccbabba156d433d29fbe7
