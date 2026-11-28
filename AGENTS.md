@@ -13,3 +13,5 @@ Fetch sheets through `WorksheetClient#fetch` in worksheet reports. The gem retur
 Run `bin/check`. RuboCop flags direct raw-client and HTTP constants in report code. Steep checks the call against the gem signature. Minitest checks the dollar amounts and what readers see for an unknown average. [Report tests](test/worksheet_report_test.rb)
 
 Keep HTTP errors in the gem. Rescue `WorksheetClient::Unavailable` when a caller can recover. The dashboard may reuse a value for the same worksheet with its original time. The nightly job may queue one retry. Publish only after every worksheet fetch succeeds. Run `bin/demo http` to see both callers. [HTTP contract](README.md#handle-a-failed-worksheet-fetch) · [Caller tests](test/worksheet_report_policy_test.rb)
+
+When changing how `WorksheetClient#fetch` builds requests, check the method, base path, and worksheet ID the loopback server receives. [Test for GET /v1/worksheets/7](test/worksheet_client_test.rb#L28)
