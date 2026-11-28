@@ -1,0 +1,24 @@
+class WorksheetData < Data
+  def self.new: (String worksheet_type, BigDecimal revenue_dollars, BigDecimal? average_revenue_dollars) -> instance
+  attr_reader worksheet_type: String
+  attr_reader revenue_dollars: BigDecimal
+  attr_reader average_revenue_dollars: BigDecimal?
+  def account?: () -> bool
+  def overview?: () -> bool
+end
+
+class WorksheetClient
+  class InvalidPayload < StandardError
+  end
+
+  @base_url: String
+  @get: ^(URI::HTTP) -> String
+
+  def initialize: (String base_url) ?{ (URI::HTTP) -> String } -> void
+  def fetch: (Integer id) -> WorksheetData
+
+  private
+
+  def parse: (String body) -> WorksheetData
+  def dollars: (Integer cents) -> BigDecimal
+end

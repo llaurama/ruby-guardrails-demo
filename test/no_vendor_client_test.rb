@@ -29,6 +29,15 @@ class NoVendorClientTest < Minitest::Test
     assert_empty cop_names("lib/probe.rb", VENDOR_REFERENCES)
   end
 
+  def test_worksheet_reports_use_the_gem_for_http
+    clients = "WorksheetVendor::Client\n::Net::HTTP\nFaraday\nHTTParty\n"
+    report = "app/worksheet_reports/probe.rb"
+
+    assert_equal ["Guardrails/UseWorksheetClient"] * 4, cop_names(report, clients)
+    assert_empty cop_names(report, "WorksheetClient\nOther::Faraday\n")
+    assert_empty cop_names("gems/worksheet_client/lib/probe.rb", clients)
+  end
+
   private
 
   def cop_names(path, source)

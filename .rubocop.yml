@@ -1,5 +1,6 @@
 require:
   - ./rubocop/no_vendor_client.rb
+  - ./rubocop/use_worksheet_client.rb
 
 AllCops:
   DisabledByDefault: true
@@ -12,3 +13,8 @@ Guardrails/NoVendorClient:
   Enabled: true
   Include:
     - lib/routing/**/*.rb
+
+Guardrails/UseWorksheetClient:
+  Enabled: true
+  Include:
+    - app/worksheet_reports/**/*.rb

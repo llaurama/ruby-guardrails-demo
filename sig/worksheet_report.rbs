@@ -1,0 +1,4 @@
+module WorksheetReport
+  def self.account_total: (WorksheetClient client, Array[Integer] ids) -> BigDecimal
+  def self.average_label: (WorksheetClient client, Integer id) -> String
+end

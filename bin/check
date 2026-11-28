@@ -9,4 +9,5 @@ fi
 
 export BUNDLE_FROZEN=true
 bundle exec rubocop
+bundle exec steep check -j 1
 exec bundle exec ruby -e 'Dir["test/*_test.rb"].sort.each { |path| require_relative path }'

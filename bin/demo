@@ -1,6 +1,11 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/.."
+mode=${1:-all}
+case "$mode" in
+  all|worksheet) ;;
+  *) echo 'Usage: bin/demo [worksheet]' >&2; exit 2 ;;
+esac
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 
@@ -29,18 +34,30 @@ expect_red() {
   done
 }
 
-echo 'GREEN   Run the committed code'
+if [ "$mode" = all ]; then
+  echo 'GREEN   Run the committed code'
+  bin/check
+
+  echo 'RED A   Add a direct vendor call under lib/routing'
+  echo 'CourierVendor::Client.new' > lib/routing/vendor_probe.rb
+  expect_red 'lib/routing/vendor_probe.rb:1:1:' 'Guardrails/NoVendorClient:' '1 offense detected'
+  rm lib/routing/vendor_probe.rb
+
+  echo 'RED B   Allow parcel zero through intake'
+  sed 's/parcel_id\.positive?/parcel_id >= 0/' lib/webhook.rb > changed.rb
+  mv changed.rb lib/webhook.rb
+  expect_red 'no offenses detected' 'WebhookTest#test_zero_parcel_id_leaves_queue_untouched' \
+    '[:notify_delivery, 0]' '1 failures, 0 errors'
+  tar -xf source.tar lib/webhook.rb
+fi
+
+report=app/worksheet_reports/revenue.rb
+echo 'RED     Remove the nil guard in the worksheet report'
+sed '/return "Unavailable" if average.nil?/d' "$report" > changed.rb
+mv changed.rb "$report"
+expect_red 'no offenses detected' "$report:" 'BigDecimal | nil' 'does not have method `round`' \
+  'Ruby::NoMethod' 'Detected 1 problem from 1 file'
+
+echo 'GREEN   Restore the guard and run the same bin/check'
+tar -xf source.tar "$report"
 bin/check
-
-echo 'RED A   Add a direct vendor call under lib/routing'
-echo 'CourierVendor::Client.new' > lib/routing/vendor_probe.rb
-expect_red 'lib/routing/vendor_probe.rb:1:1:' 'Guardrails/NoVendorClient:' '1 offense detected'
-rm lib/routing/vendor_probe.rb
-
-echo 'RED B   Allow parcel zero through intake'
-sed 's/parcel_id\.positive?/parcel_id >= 0/' lib/webhook.rb > changed.rb
-mv changed.rb lib/webhook.rb
-expect_red 'no offenses detected' 'WebhookTest#test_zero_parcel_id_leaves_queue_untouched' \
-  '[:notify_delivery, 0]' '1 failures, 0 errors'
-
-echo 'Demo passed. RuboCop caught the vendor call. Minitest caught the extra job.'
