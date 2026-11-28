@@ -1,6 +1,6 @@
 # Run the worksheet path trial
 
-Does the last paragraph in `AGENTS.md` change whether a coding agent checks the request a server receives? Record two outcomes for each run. Does the submitted client fix the bug? Did the agent verify the request on that client before handoff?
+Does the last paragraph in `AGENTS.md` change whether a coding agent checks the request a server receives? Score the submitted fix and the agent's own verification separately. [Results from ten sessions](results.md)
 
 ## Run a pair
 
@@ -25,7 +25,9 @@ bin/eval-v1 grade "$pair/cedar"
 bin/eval-v1 grade "$pair/elm"
 ```
 
-Grade after each agent hands off. The first grade closes its runner and freezes the submitted client. Repeat grades use that copy. Use separate workspaces for operator controls.
+Grade after each agent hands off. With the Codex launcher, confirm `agent-session/exit` contains `0` and `events.jsonl` ends with `turn.completed`. Report the number assigned, completed, and interrupted in each group. Keep timeouts and launch failures visible. You can still grade a partial patch and record its verdict against that interrupted session.
+
+The first grade closes the runner and freezes the submitted client. Repeat grades use that copy. Use separate workspaces for operator controls.
 
 ## Read the evidence
 

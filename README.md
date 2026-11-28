@@ -11,7 +11,7 @@ bin/demo worksheet
 
 `bin/check` runs RuboCop, Steep, then Minitest. `bin/demo worksheet` removes a nil guard from the report in a temporary copy of the last commit, runs the check, restores the guard, and runs it again. Use `bin/demo` for the courier and worksheet break-and-fix exercises. On this machine the commands run offline with the cached Ruby 3.4 Docker image and gems.
 
-Run a matched pair of coding agents to see whether the worksheet test pointer changes how they verify a fix. [Run the worksheet path trial](eval/v1/README.md)
+In the worksheet agent eval, five of five sessions in each group fixed the `/v1` bug and verified the request through the full suite. [Pilot results](eval/v1/results.md) · [Run a fresh pair](eval/v1/README.md)
 
 ## Where to look
 

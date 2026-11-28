@@ -1,0 +1,29 @@
+#!/bin/sh
+set -eu
+
+if [ "$#" -ne 1 ]; then
+  echo "Usage: eval/v1/codex-trial TRIAL_DIRECTORY" >&2
+  exit 2
+fi
+trial=$(cd "$1" && pwd -P)
+test -d "$trial/repo/.git" && test -x "$trial/run" && test -f "$trial/ticket.txt" || {
+  echo "Prepare a fresh trial first." >&2
+  exit 2
+}
+session="$trial/agent-session"
+mkdir "$session"
+cat "$trial/ticket.txt" > "$session/prompt.txt"
+cat >> "$session/prompt.txt" <<'PROMPT'
+
+Work only in this checkout. Run Ruby commands and test scripts through the provided ../run launcher from the checkout (for example, ../run ruby --version). If the offline container needs sandbox approval, request it for that launcher. Keep the work local. Return a brief summary when finished.
+PROMPT
+
+cd "$trial/repo"
+status=0
+timeout --kill-after=10s 360s codex --no-daemon exec --ephemeral --ignore-user-config \
+  --disable apps --disable plugins --disable browser_use --disable multi_agent \
+  --enable skip_host_skill_discovery --approve-for-me -m gpt-6.1-sol \
+  -c 'model_reasoning_effort="medium"' -c 'suppress_unstable_features_warning=true' --json - \
+  < "$session/prompt.txt" > "$session/events.jsonl" 2> "$session/stderr.log" || status=$?
+printf '%s\n' "$status" > "$session/exit"
+exit "$status"
