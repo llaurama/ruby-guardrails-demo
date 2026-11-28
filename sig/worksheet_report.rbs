@@ -1,4 +1,25 @@
 module WorksheetReport
   def self.account_total: (WorksheetClient client, Array[Integer] ids) -> BigDecimal
   def self.average_label: (WorksheetClient client, Integer id) -> String
+
+  class Dashboard
+    @client: WorksheetClient
+    @last_good: Hash[Integer, String]
+
+    def initialize: (WorksheetClient client) -> void
+    def average: (Integer id, ?at: Time) -> String
+  end
+
+  class NightlyReport
+    @client: WorksheetClient
+    @reschedule: ^(^() -> void) -> void
+    attr_reader published_total: BigDecimal?
+
+    def initialize: (WorksheetClient client) { (^() -> void) -> void } -> void
+    def run: (Array[Integer] ids) -> void
+
+    private
+
+    def publish: (Array[Integer] ids) -> void
+  end
 end

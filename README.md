@@ -2,15 +2,18 @@
 
 ```sh
 cd ~/ruby-guardrails-demo
+bin/demo http
 bin/check
 bin/demo worksheet
 ```
 
-`bin/check` runs RuboCop, Steep, then Minitest. `bin/demo worksheet` removes a nil guard from the report in a temporary copy of the last commit, runs the check, restores the guard, and runs it again. Use `bin/demo` to include the courier examples. On this machine the commands run offline with the cached Ruby 3.4 Docker image and gems.
+`bin/demo http` starts a loopback server. Watch the dashboard keep its last good value and the nightly job keep its $10 report until a retry publishes $45. The demo holds its cache, queue, and report in memory.
+
+`bin/check` runs RuboCop, Steep, then Minitest. `bin/demo worksheet` removes a nil guard from the report in a temporary copy of the last commit, runs the check, restores the guard, and runs it again. Use `bin/demo` for the courier and worksheet break-and-fix exercises. On this machine the commands run offline with the cached Ruby 3.4 Docker image and gems.
 
 ## Where to look
 
-1. Start with the two review rules and their working examples. [Agent guidance](AGENTS.md)
+1. For the HTTP demo, read the gem's error mapping and the two callers side by side. [Worksheet errors](#handle-a-failed-worksheet-fetch) · [Gem](gems/worksheet_client/lib/worksheet_client.rb) · [Dashboard](app/worksheet_reports/dashboard.rb) · [Nightly job](app/worksheet_reports/nightly_report.rb)
 2. Follow `average_revenue_dollars` from the local gem’s signature to the line that rounds it in the consuming app. [Gem signature](gems/worksheet_client/sig/worksheet_client.rbs) · [Report](app/worksheet_reports/revenue.rb) · [Steep targets](Steepfile)
 3. Trace a courier body through validation to the queue, then read the zero-ID regression. [Webhook](lib/webhook.rb) · [Router](lib/routing/router.rb) · [Intake tests](test/webhook_test.rb)
 4. Compare which constants the cops match with where the config enables each rule. [Courier cop](rubocop/no_vendor_client.rb) · [Worksheet cop](rubocop/use_worksheet_client.rb) · [File scopes](.rubocop.yml) · [Cop tests](test/no_vendor_client_test.rb)
@@ -26,9 +29,27 @@ bin/demo worksheet
 | Regression test | A reviewer can describe the outcome that must hold. | Send raw JSON through intake and inspect the queue. |
 | Human review | The decision depends on intent or an exception. | Decide whether a new courier event deserves a customer notification. |
 
+## Handle a failed worksheet fetch
+
+`WorksheetClient#fetch` checks the HTTP status before reading the body. The gem sets one-second open, read, and write timeouts. It sets `max_retries` to zero so each fetch makes one attempt. [Ruby Net::HTTP retries](https://docs.ruby-lang.org/en/3.4/Net/HTTP.html#method-i-max_retries-3D)
+
+| What the service sends or does | What the caller gets |
+| --- | --- |
+| Sends 200 with valid fields | `WorksheetData`. A null average stays `nil`. Zero stays zero dollars. |
+| Sends 404 | `WorksheetClient::NotFound` |
+| Sends 503, times out, or closes the HTTP connection before sending a response | `WorksheetClient::Unavailable` |
+| Sends 200 with malformed JSON, invalid fields, or corrupt gzip data | `WorksheetClient::InvalidPayload` |
+| Sends another final status, including 401 | `WorksheetClient::UnexpectedStatus`. Its `status` holds the code. |
+
+The open timeout also covers a stalled TLS handshake. Other TLS handshake and certificate errors reach the caller.
+
+On `Unavailable`, the dashboard shows the last good label and its original time for that worksheet. A first-time outage shows “no cached value.” The nightly job waits for `account_total` to finish before replacing its published total. A transient failure queues one retry of the whole report. A second failure reaches the caller. Both callers let missing sheets, bad data, and unexpected statuses surface. [Dashboard](app/worksheet_reports/dashboard.rb) · [Nightly job](app/worksheet_reports/nightly_report.rb)
+
+Gem tests send real HTTP replies over loopback, including a dropped connection followed by success. Caller tests supply worksheet values and gem errors. They check what the reader sees, what the job publishes, and what it queues. Steep checks the successful return type and its nullable average. [Gem tests](test/worksheet_client_test.rb) · [Caller tests](test/worksheet_report_policy_test.rb) · [Review rules](AGENTS.md)
+
 ## Follow a worksheet from cents to the report
 
-The app depends on a local gem through Bundler. `WorksheetClient#fetch(id)` requests `GET /worksheets/<id>` and validates the JSON. The worksheet type is `account` or `overview`. Revenue is integer USD cents. The average field is required and accepts integer cents or JSON `null`. The gem converts cents to exact decimal dollars and preserves `null` as Ruby `nil`. The tests supply the HTTP response body in memory. [Gem](gems/worksheet_client/lib/worksheet_client.rb) · [Client tests](test/worksheet_client_test.rb)
+The app depends on a local gem through Bundler. `WorksheetClient#fetch(id)` requests `GET /worksheets/<id>` and validates the JSON. The worksheet type is `account` or `overview`. Revenue is integer USD cents. The average field is required and accepts integer cents or JSON `null`. The gem converts cents to exact decimal dollars and preserves `null` as Ruby `nil`. Callers can also supply the response body through the client's constructor block. [Gem](gems/worksheet_client/lib/worksheet_client.rb) · [Client tests](test/worksheet_client_test.rb)
 
 The report totals account sheets and skips the overview that repeats their total. It displays a whole-dollar average. Zero displays as `$0`. An unknown average displays as `Unavailable`. The gem ships the `BigDecimal?` signature in `sig/`. Steep reads it from the Bundler dependency when checking the app. Minitest checks the actual report total, so a second division by 100 fails even though its result is still a decimal. [Report tests](test/worksheet_report_test.rb) · [Shipping RBS in a gem](https://github.com/ruby/rbs/blob/master/docs/gem.md) · [Steep](https://github.com/soutaro/steep)
 
