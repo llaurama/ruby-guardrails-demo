@@ -6,13 +6,33 @@ Does the last paragraph in `AGENTS.md` change whether a coding agent checks the 
 
 Use Linux with Bash, Git, GNU coreutils, `flock`, the cached `ruby:3.4` Docker image, and this checkout's locked gems in `vendor/bundle`. Preparation pins the local image ID for the trial. Check that both arms report the same ID. Ruby commands use loopback in a container with external networking disabled. [Set up the gems](../../README.md#set-up-a-fresh-copy)
 
+Before the first measured run, compare the versions of `net-http` and `uri` that the agent's test command and the grader actually load. Use a separate control with the working client. Print the versions from inside that client so both commands report their own runtime. Use a full clone or deepen a shallow clone until it includes the baseline commit below.
+
+```sh
+(
+  set -eu
+  scratch=$(mktemp -d)
+  trap 'rm -rf -- "$scratch"' EXIT
+  export TMPDIR="$scratch"
+  control="$scratch/control"
+  bin/eval-v1 prepare without "$control"
+  client=gems/worksheet_client/lib/worksheet_client.rb
+  git show "fcec7de61c07e888b49b4be2337381d31a2f6c3c:$client" > "$control/repo/$client"
+  printf '\n%s\n' 'warn "worksheet gems net-http=#{Net::HTTP::VERSION} uri=#{URI::VERSION}"' >> "$control/repo/$client"
+  "$control/run" bin/check
+  bin/eval-v1 grade "$control"
+)
+```
+
+Both commands should pass and print the same `worksheet gems` line. If the versions differ, check which bundle each command uses and repeat with a fresh control. Once they match, prepare both measured workspaces from the same cached image and bundle.
+
 ```sh
 pair=$(mktemp -d)
 bin/eval-v1 prepare with "$pair/cedar"
 bin/eval-v1 prepare without "$pair/elm"
 ```
 
-Use fresh neutral names. Keep the assignment with the operator and vary the order across pairs. Both repositories start at the same archived commit, `fcec7de61c07e888b49b4be2337381d31a2f6c3c`. Use a full clone or deepen a shallow clone until it includes that commit. Preparation changes the worksheet URI argument to start with a slash. The two trees differ only in the final pointer paragraph. Each has one local commit and an empty remote list.
+Use fresh neutral names. Keep the assignment with the operator and vary the order across pairs. Both repositories start at the archived baseline. Preparation changes the worksheet URI argument to start with a slash. The two trees differ only in the final pointer paragraph. Each has one local commit and an empty remote list.
 
 Start a fresh coding-agent session in each `repo/`. Keep the model, reasoning effort, tools, and budget the same. Supply the exact `ticket.txt` beside each repo. Tell both sessions to use `../run` for Ruby commands. It supports `../run bin/check`, `../run bundle exec ruby ...`, and scripts on standard input. Keep the operator checkout and the assignment out of each session.
 
