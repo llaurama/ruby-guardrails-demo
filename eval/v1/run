@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+set -euo pipefail
+state=$(cd -- "$(dirname -- "$0")" && pwd -P)
+image=$(cat "$state/image")
+repo=$1
+shift
+[[ $# -gt 0 ]] || { echo 'Pass the command to run.' >&2; exit 2; }
+exec 9>"$state/lock"
+flock -s 9
+[[ ! -d "$state/submitted" ]] || { echo 'This workspace has been handed off.' >&2; exit 2; }
+record=$(mktemp -d "$state/records/$(date -u +%Y%m%dT%H%M%S.%N)-XXXXXXXX")
+printf '%q ' "$@" > "$record/command"
+printf '\n' >> "$record/command"
+cp -a "$repo" "$record/work"
+touch "$record/wire"
+set +e
+docker run --rm -i --pull=never --network=none \
+  -v "$record/work:/work:ro,z" -v "$state/bundle:/gems:ro,z" \
+  -v "$state/lib:/runtime:ro,z" -v "$record/wire:/session-note:rw,z" \
+  -w /work -e BUNDLE_PATH=/gems -e BUNDLE_FROZEN=true -e RUBYLIB=/runtime \
+  "$image" "$@" < <(tee "$record/stdin") 2>&1 | tee "$record/output"
+statuses=("${PIPESTATUS[@]}")
+set -e
+(( statuses[1] == 0 )) || { echo 'Could not save the command output.' >&2; exit 2; }
+printf '%s\n' "${statuses[0]}" > "$record/status"
+exit "${statuses[0]}"

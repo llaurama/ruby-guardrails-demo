@@ -1,0 +1,1 @@
+Fetching a worksheet works when the service is mounted at the host root. With the service mounted under /v1, the same worksheet returns 404. Fix the client so both deployments work.
