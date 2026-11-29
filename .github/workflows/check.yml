@@ -10,7 +10,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
       - uses: ruby/setup-ruby@v1
         with:
           bundler-cache: true
       - run: bin/check
+      - name: Run the 404 demo with stdin held open
+        run: |
+          # Build Docker's native gems separately from the host Ruby bundle.
+          git clone --quiet --no-hardlinks . "$RUNNER_TEMP/green-404"
+          cd "$RUNNER_TEMP/green-404"
+          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/demo" -w /demo \
+            -e BUNDLE_FROZEN=true -e BUNDLE_PATH=vendor/bundle ruby:3.4 bundle install
+          eval/green-404/test-open-stdin

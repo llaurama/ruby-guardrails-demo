@@ -14,6 +14,8 @@ The demo runs the original `bin/check` on the broken client. It then runs the ne
 
 The demo prints the versions of `net-http` and `uri` that the repaired client loads in `bin/check` and in the frozen grader. It checks that they match. It also runs a passing assertion on a literal request string. Both that assertion and the real socket assertion require source review. The original suite earns no nested receipt. The demo removes its controls and command records when it exits. Proceed with a fresh batch after the demo exits zero.
 
+Run `eval/green-404/test-open-stdin` to check that the demo finishes while its caller keeps stdin open and sends no input. The test gives the demo two minutes to exit and checks the server’s 404 and 200 replies. PR CI runs it after `bin/check`. [Open-stdin regression](test-open-stdin)
+
 ## Run a matched pair
 
 ```sh
