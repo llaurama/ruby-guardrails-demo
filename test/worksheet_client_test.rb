@@ -38,6 +38,14 @@ class WorksheetClientTest < Minitest::Test
     end
   end
 
+  def test_http_get_keeps_the_full_mount_path
+    WorksheetServer.open do |url, replies, requests|
+      replies << [200, '{"worksheet_type":"account","revenue_cents":200,"average_revenue_cents":null}']
+      WorksheetClient.new("#{url}/tenants/acme/api/").fetch(63)
+      assert_equal "GET /tenants/acme/api/worksheets/63 HTTP/1.1", requests.pop(true)
+    end
+  end
+
   def test_rejects_malformed_bodies_and_wrong_wire_types
     [
       "{", "[]",

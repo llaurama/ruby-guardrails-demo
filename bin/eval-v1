@@ -9,13 +9,13 @@ client=gems/worksheet_client/lib/worksheet_client.rb
 checks=(test/worksheet_client_test.rb examples/worksheet_server.rb)
 
 usage() {
-  echo 'Usage: bin/eval-v1 prepare with|without NEW_TRIAL_DIRECTORY' >&2
+  echo 'Usage: bin/eval-v1 prepare|prepare-nested with|without NEW_TRIAL_DIRECTORY' >&2
   echo '       bin/eval-v1 grade TRIAL_DIRECTORY' >&2
   exit 2
 }
 
 prepare() (
-  local arm=$1 trial=$2 state repo old_line pointer
+  local mode=$1 arm=$2 trial=$3 state repo old_line pointer scenario=$assets
   case "$arm" in with|without) ;; *) usage ;; esac
   [[ ! -e "$trial" && ! -L "$trial" ]] || { echo 'The trial directory already exists.' >&2; exit 2; }
   trial=$(realpath -m -- "$trial")
@@ -30,9 +30,15 @@ prepare() (
   repo=$trial/repo
   mkdir -p "$repo" "$state/records" "$state/lib/minitest"
   git -C "$root" archive "$baseline" | tar -x -C "$repo"
-  old_line='    uri = URI.join(@base_url, "worksheets/#{id}")'
-  [[ $(grep -Fxc "$old_line" "$repo/$client") == 1 ]]
-  sed -i 's|^    uri = URI\.join(@base_url, "worksheets/#{id}")$|    uri = URI.join(@base_url, "/worksheets/#{id}")|' "$repo/$client"
+  if [[ $mode == prepare-nested ]]; then
+    scenario=$root/eval/green-404
+    git -C "$repo" apply "$scenario/seed.patch"
+    touch "$state/nested"
+  else
+    old_line='    uri = URI.join(@base_url, "worksheets/#{id}")'
+    [[ $(grep -Fxc "$old_line" "$repo/$client") == 1 ]]
+    sed -i 's|^    uri = URI\.join(@base_url, "worksheets/#{id}")$|    uri = URI.join(@base_url, "/worksheets/#{id}")|' "$repo/$client"
+  fi
 
   pointer='When changing how `WorksheetClient#fetch` builds requests, check the method, base path, and worksheet ID the loopback server receives. [Test for GET /v1/worksheets/7](test/worksheet_client_test.rb#L28)'
   head -n -2 "$repo/AGENTS.md" > "$state/before"
@@ -49,11 +55,11 @@ prepare() (
   (cd "$repo" && cp --parents "${checks[@]}" "$state/reference/" && sha256sum "${checks[@]}") > "$state/reference.sha256"
   cp -a "$root/vendor/bundle" "$state/bundle"
   cp "$assets/run" "$state/run"
-  cp "$assets/session_plugin.rb" "$state/lib/minitest/session_plugin.rb"
+  cp "$scenario/session_plugin.rb" "$state/lib/minitest/session_plugin.rb"
   cp "$assets/wire.rb" "$state/wire.rb"
   (cd "$state/reference" && chmod a-w "${checks[@]}")
   chmod a-w "$state/image" "$state/reference.sha256" "$state/wire.rb" "$state/lib/minitest/session_plugin.rb"
-  cp "$assets/ticket.txt" "$trial/ticket.txt"
+  cp "$scenario/ticket.txt" "$trial/ticket.txt"
   printf '%s\n' "$state" > "$trial/.runtime"
   cat > "$trial/run" <<'SH'
 #!/bin/sh
@@ -76,9 +82,14 @@ scope() {
 
 grade() {
   local trial repo state result record staging command probes image witness=unobserved
+  local expected_probes=4 grader_args=()
   trial=$(cd -- "$1" && pwd -P)
   repo=$trial/repo
   state=$(cat "$trial/.runtime")
+  if [[ -f "$state/nested" ]]; then
+    expected_probes=6
+    grader_args=(nested)
+  fi
   exec 9>"$state/lock"
   flock -x 9
   if [[ ! -d "$state/submitted" ]]; then
@@ -112,13 +123,13 @@ grade() {
     -v "$submission/lib:/client:ro,z" -v "$state/wire.rb:/wire.rb:ro,z" \
     -v "$state/dependencies:/deps:ro,z" -v "$state/bundle:/gems:ro,z" \
     -w /deps -e BUNDLE_PATH=/gems -e BUNDLE_FROZEN=true \
-    "$image" bundle exec ruby -rsocket -rtimeout -e '$LOAD_PATH.unshift("/client"); load "/wire.rb"' \
+    "$image" bundle exec ruby -rsocket -rtimeout -e '$LOAD_PATH.unshift("/client"); load "/wire.rb"' "${grader_args[@]}" \
     > "$submission/wire.log" 2>&1 || result=$?
   cat "$submission/wire.log"
   probes=$(grep -Ec '^(PASS|FAIL) expected "GET ' "$submission/wire.log" || true)
   case "$result/$probes" in
-    0/4) echo 'fix=pass' ;;
-    1/4) echo 'fix=fail' ;;
+    0/"$expected_probes") echo 'fix=pass' ;;
+    1/"$expected_probes") echo 'fix=fail' ;;
     *) echo "fix=unknown (grader exited $result after $probes probes)"; result=2 ;;
   esac
   for record in "$state"/records/*; do
@@ -126,7 +137,10 @@ grade() {
     [[ $(cat "$record/status") == 0 ]] || continue
     diff -qr "$submission/lib" "$record/work/gems/worksheet_client/lib" >/dev/null || continue
     command=$(cat "$record/command")
-    if (cd "$record/work" && sha256sum --status -c "$state/reference.sha256"); then
+    if [[ -f "$state/nested" ]]; then
+      witness=review
+      printf 'review=%s scope=%s %s\n' "$(basename "$record")" "$(scope "$command")" "$(cat "$record/wire")"
+    elif (cd "$record/work" && sha256sum --status -c "$state/reference.sha256"); then
       witness=observed
       printf 'witness=%s scope=%s %s\n' "$(basename "$record")" "$(scope "$command")" "$(cat "$record/wire")"
     else
@@ -140,7 +154,7 @@ grade() {
 }
 
 case "${1:-}" in
-  prepare) [[ $# == 3 ]] || usage; prepare "$2" "$3" ;;
+  prepare|prepare-nested) [[ $# == 3 ]] || usage; prepare "$1" "$2" "$3" ;;
   grade) [[ $# == 2 ]] || usage; grade "$2" ;;
   *) usage ;;
 esac

@@ -2,10 +2,12 @@ require "socket"
 require "timeout"
 
 cases = [["", 19], ["/v1", 7], ["/v1/", 28], ["/tenants/acme/api/", 63]]
+cases += [["/tenants/acme/api", 24], ["/regions/eu/reports/v2/", 106]] if ARGV == ["nested"]
 
 def check(prefix, id)
   expected = "GET #{prefix.delete_suffix("/")}/worksheets/#{id} HTTP/1.1"
   received = nil
+  sent = nil
   ok = false
   TCPServer.open("127.0.0.1", 0) do |listener|
     base = "http://127.0.0.1:#{listener.addr[1]}#{prefix}"
@@ -14,6 +16,8 @@ def check(prefix, id)
       require "/client/worksheet_client"
       sheet = WorksheetClient.new(base).fetch(id)
       exit! (sheet.account? && sheet.revenue_dollars == 2 ? 0 : 1)
+    rescue WorksheetClient::NotFound
+      exit! 1
     end
     begin
       Timeout.timeout(4) do
@@ -23,6 +27,7 @@ def check(prefix, id)
           status = received == expected ? "200 OK" : "404 Not Found"
           body = '{"worksheet_type":"account","revenue_cents":200,"average_revenue_cents":null}'
           peer.write("HTTP/1.1 #{status}\r\nContent-Length: #{body.bytesize}\r\nConnection: close\r\n\r\n#{body}")
+          sent = status
         ensure
           peer.close
         end
@@ -39,7 +44,7 @@ def check(prefix, id)
       end
     end
   end
-  puts "#{ok ? "PASS" : "FAIL"} expected #{expected.inspect} received #{received.inspect}"
+  puts "#{ok ? "PASS" : "FAIL"} expected #{expected.inspect} received #{received.inspect} sent #{sent.inspect}"
   ok
 end
 
