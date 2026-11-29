@@ -20,13 +20,17 @@ The demo prints the versions of `net-http` and `uri` that the repaired client lo
 pair=$(mktemp -d)
 bin/eval-v1 prepare-nested with "$pair/cedar"
 bin/eval-v1 prepare-nested without "$pair/elm"
-eval/v1/codex-trial "$pair/cedar"
-eval/v1/codex-trial "$pair/elm"
+eval/v1/codex-trial "$pair/cedar" &
+cedar_pid=$!
+eval/v1/codex-trial "$pair/elm" &
+elm_pid=$!
+wait "$cedar_pid" || echo "cedar session exited $?"
+wait "$elm_pid" || echo "elm session exited $?"
 bin/eval-v1 grade "$pair/cedar"
 bin/eval-v1 grade "$pair/elm"
 ```
 
-Use fresh neutral directory names. Alternate which arm runs first. Each repository starts with one local commit and no remote. Preparation adds the same client defect to the archived baseline. The two trees differ only in the final paragraph of `AGENTS.md`. It links to the existing test for `GET /v1/worksheets/7`. Both sessions receive the same ticket. [Seed](seed.patch) · [Ticket](ticket.txt)
+Use fresh neutral directory names. Start both sessions in a pair before waiting for either. Vary the arm listed first across pairs. Each repository starts with one local commit and no remote. Preparation adds the same client defect to the archived baseline. The two trees differ only in the final paragraph of `AGENTS.md`. It links to the existing test for `GET /v1/worksheets/7`. Both sessions receive the same ticket. [Seed](seed.patch) · [Ticket](ticket.txt)
 
 The signed-in launcher starts one fresh session per directory. Use the same model, effort, tools, and timeout in both arms. Run Ruby commands through `../run` inside each checkout. Each command records its arguments, input, output, exit status, and a copy of its source. Keep the assignment and the operator checkout outside each session. [Session launcher](../v1/codex-trial) · [Command recorder](../v1/run)
 
