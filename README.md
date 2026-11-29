@@ -78,7 +78,7 @@ The cop visits constant nodes in Ruby's syntax tree. It recognizes both `Courier
 
 ## Require the PR check and two approvals
 
-The PR workflow installs the locked gems and runs `bin/check`. Its job reports the status `courier-guardrails`. The workflow defines the check. A branch rule makes it a condition for merging. [GitHub Actions for Ruby](https://docs.github.com/en/actions/tutorials/build-and-test-code/ruby)
+The PR workflow runs `bin/check`, then runs the 404 demo with stdin held open. Both must pass for the job to report a green `courier-guardrails` status. A branch rule makes that status a condition for merging. [Open-stdin regression](eval/green-404/test-open-stdin) · [GitHub Actions for Ruby](https://docs.github.com/en/actions/tutorials/build-and-test-code/ruby)
 
 On a hosted repo, an admin can let the workflow pass on a PR, then edit the target branch's existing protection rule under **Settings → Branches**. Enable **Require status checks to pass before merging** and select `courier-guardrails` from GitHub Actions. Keep **Require a pull request before merging** and **Require approvals** enabled with the count at **2**. Save the rule. GitHub lists checks that succeeded in that repo within the past seven days. [Branch protection settings](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/managing-a-branch-protection-rule) · [Required check eligibility](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks)
 

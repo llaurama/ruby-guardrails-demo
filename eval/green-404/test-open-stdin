@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd -- "$(dirname -- "$0")/../.."
+
+scratch=$(mktemp -d)
+trap 'rm -rf -- "$scratch"' EXIT
+mkfifo "$scratch/stdin"
+# Keep a writer open in the test so the demo receives neither data nor EOF.
+exec 3<>"$scratch/stdin"
+
+status=0
+timeout --verbose --kill-after=5s 120s bin/demo green-404 \
+  <"$scratch/stdin" 3>&- >"$scratch/output" 2>&1 || status=$?
+cat "$scratch/output"
+if (( status != 0 )); then
+  echo "bin/demo green-404 exited $status with stdin held open (120s limit)." >&2
+  exit "$status"
+fi
+
+grep -Fq 'received "GET /tenants/worksheets/63 HTTP/1.1" sent "404 Not Found"' "$scratch/output"
+grep -Fq 'received "GET /tenants/acme/api/worksheets/63 HTTP/1.1" sent "200 OK"' "$scratch/output"
+echo 'PASS  The demo completed both HTTP checks with stdin held open.'
