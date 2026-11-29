@@ -3,11 +3,14 @@
 ```sh
 cd ~/dev/ruby-guardrails-demo
 bin/demo http
+bin/demo green-404
 bin/check
 bin/demo worksheet
 ```
 
 `bin/demo http` starts a loopback server. Watch the dashboard keep its last good value and the nightly job keep its $10 report until a retry publishes $45. The demo holds its cache, queue, and report in memory.
+
+`bin/demo green-404` starts with a client that passes the original CI suite. A loopback server then receives `GET /tenants/worksheets/63` and sends 404. The repaired client requests the full mount path and gets 200. [Run the nested-path trial](eval/green-404/README.md) · [Trial results](eval/green-404/results.md)
 
 `bin/check` runs RuboCop, Steep, then Minitest. `bin/demo worksheet` removes a nil guard from the report in a temporary copy of the last commit, runs the check, restores the guard, and runs it again. Use `bin/demo` for the courier and worksheet break-and-fix exercises. On this machine the commands run offline with the cached Ruby 3.4 Docker image and gems.
 

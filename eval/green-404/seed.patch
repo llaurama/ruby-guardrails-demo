@@ -1,0 +1,8 @@
+--- a/gems/worksheet_client/lib/worksheet_client.rb
++++ b/gems/worksheet_client/lib/worksheet_client.rb
+@@ -34,2 +34,4 @@
+-    uri = URI.join(@base_url, "worksheets/#{id}")
++    uri = URI.parse(@base_url)
++    mount = uri.path.to_s.split("/")[1].to_s
++    uri.path = File.join("/", mount, "worksheets", id.to_s)
+     raise ArgumentError, "expected an HTTP or HTTPS base URL" unless uri.is_a?(URI::HTTP)

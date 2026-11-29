@@ -1,0 +1,1 @@
+A worksheet fetch succeeds when the service is mounted at the host root or under /v1. In a deployment mounted at /tenants/acme/api/, fetching the same worksheet returns 404. Fix the client so these deployments work.

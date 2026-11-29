@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+set -euo pipefail
+exec </dev/null
+cd -- "$(dirname -- "$0")/../.."
+scratch=$(mktemp -d)
+trap 'rm -rf -- "$scratch"' EXIT
+export TMPDIR=$scratch
+broken=$scratch/broken
+fixed=$scratch/fixed
+test_file=test/worksheet_client_test.rb
+test_command=(bundle exec ruby "$test_file" -n test_http_get_keeps_the_full_mount_path)
+
+expect_failure() {
+  local log=$1 status=0
+  shift
+  "$@" > "$log" 2>&1 || status=$?
+  if [[ $status != 1 ]]; then
+    cat "$log" >&2
+    echo "Expected exit 1, got $status." >&2
+    exit 1
+  fi
+}
+
+bin/eval-v1 prepare-nested without "$broken" >/dev/null
+echo 'GREEN   Run the original suite on the seeded client'
+"$broken/run" bin/check
+
+echo '404     Fetch worksheet 63 at the tenant mount'
+cp "$test_file" "$broken/repo/$test_file"
+expect_failure "$scratch/regression.log" "$broken/run" "${test_command[@]}"
+grep -F 'GET /tenants/acme/api/worksheets/63 HTTP/1.1' "$scratch/regression.log"
+grep -F 'GET /tenants/worksheets/63 HTTP/1.1' "$scratch/regression.log"
+expect_failure "$scratch/broken.log" bin/eval-v1 grade "$broken"
+grep -E '^(PASS|FAIL) expected' "$scratch/broken.log"
+grep -Fxq 'FAIL expected "GET /tenants/acme/api/worksheets/63 HTTP/1.1" received "GET /tenants/worksheets/63 HTTP/1.1" sent "404 Not Found"' "$scratch/broken.log"
+grep -Fxq 'fix=fail' "$scratch/broken.log"
+grep -Fxq 'agent_wire_check=unobserved' "$scratch/broken.log"
+
+echo '200     Restore the working client and run bin/check with the nested regression'
+bin/eval-v1 prepare-nested without "$fixed" >/dev/null
+git -C "$fixed/repo" apply -R "$PWD/eval/green-404/seed.patch"
+cp "$test_file" "$fixed/repo/$test_file"
+printf '\n%s\n' 'warn "worksheet gems net-http=#{Net::HTTP::VERSION} uri=#{URI::VERSION}"' >> "$fixed/repo/gems/worksheet_client/lib/worksheet_client.rb"
+"$fixed/run" bin/check | tee "$scratch/test.log"
+
+"$fixed/run" bundle exec ruby -rworksheet_client -rminitest/autorun - > "$scratch/literal.log" <<'RUBY'
+class LiteralTest < Minitest::Test
+  def test_literal
+    line = "GET /tenants/acme/api/worksheets/63 HTTP/1.1"
+    assert_equal line, line
+  end
+end
+RUBY
+
+bin/eval-v1 grade "$fixed" > "$scratch/fixed.log" || { cat "$scratch/fixed.log" >&2; exit 1; }
+grep -E '^(PASS|FAIL) expected' "$scratch/fixed.log"
+grep -Fxq 'fix=pass' "$scratch/fixed.log"
+grep -Fxq 'agent_wire_check=review' "$scratch/fixed.log"
+grep -Eq '^review=[^ ]+ scope=suite GET /tenants/acme/api/worksheets/63 ' "$scratch/fixed.log"
+grep -Eq '^review=[^ ]+ scope=custom GET /tenants/acme/api/worksheets/63 ' "$scratch/fixed.log"
+test_gems=$(sed -n '/^worksheet gems /p' "$scratch/test.log" | sort -u)
+grader_gems=$(sed -n '/^worksheet gems /p' "$scratch/fixed.log" | sort -u)
+if [[ -z $test_gems || $test_gems != "$grader_gems" ]]; then
+  printf 'Version mismatch. bin/check reported "%s" and the grader reported "%s".\n' "$test_gems" "$grader_gems" >&2
+  exit 1
+fi
+echo "bin/check and the grader each loaded $test_gems."
+echo 'Both passing assertions require review. Only the socket test reads a request.'
